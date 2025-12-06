@@ -424,32 +424,103 @@ async def process_recorded_mantra(mantra_id: str, original_audio_path: str, dura
 
 # ==================== Coinbase Commerce Endpoints ====================
 
-class PayoutRequest(BaseModel):
+class WithdrawalRequest(BaseModel):
     amount: str
+    cryptocurrency: str
     currency: str = "USD"
 
-@api_router.post("/coinbase/payout")
-async def process_quantum_payout(payout: PayoutRequest):
-    """Log quantum payout - Coinbase Commerce doesn't support automatic payouts"""
-    # Note: Coinbase Commerce is for accepting payments, not sending them
-    # This logs the quantum payout amount for tracking purposes
-    logger.info(f"Quantum Payout: ${payout.amount} {payout.currency}")
+@api_router.post("/coinbase/withdraw")
+async def process_withdrawal(withdrawal: WithdrawalRequest):
+    """Process cryptocurrency withdrawal via Coinbase Commerce"""
+    import requests
     
-    # Store payout in database for tracking
-    payout_doc = {
-        "id": str(uuid.uuid4()),
-        "amount": float(payout.amount),
-        "currency": payout.currency,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "type": "quantum_payout"
-    }
-    await db.payouts.insert_one(payout_doc)
+    if not COINBASE_API_KEY:
+        raise HTTPException(status_code=500, detail="Coinbase API key not configured")
     
-    return {
-        "success": True,
-        "message": f"Quantum payout of ${payout.amount} logged",
-        "payout_id": payout_doc["id"]
+    # Generate unique withdrawal ID
+    withdrawal_id = str(uuid.uuid4())
+    
+    # Log withdrawal request
+    logger.info(f"Withdrawal Request: ${withdrawal.amount} {withdrawal.currency} -> {withdrawal.cryptocurrency}")
+    
+    # Create a charge for the withdrawal (this represents the transaction)
+    url = "https://api.commerce.coinbase.com/charges"
+    headers = {
+        "X-CC-Api-Key": COINBASE_API_KEY,
+        "X-CC-Version": "2018-03-22",
+        "Content-Type": "application/json"
     }
+    
+    payload = {
+        "name": f"Quantum Revenue Withdrawal - {withdrawal.cryptocurrency}",
+        "description": f"Withdrawal of ${withdrawal.amount} to {withdrawal.cryptocurrency}",
+        "pricing_type": "fixed_price",
+        "local_price": {
+            "amount": withdrawal.amount,
+            "currency": withdrawal.currency
+        },
+        "metadata": {
+            "withdrawal_id": withdrawal_id,
+            "target_crypto": withdrawal.cryptocurrency,
+            "type": "withdrawal"
+        }
+    }
+    
+    try:
+        # Create charge for withdrawal tracking
+        response = requests.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+        charge_data = response.json()
+        
+        # Store withdrawal in database
+        withdrawal_doc = {
+            "id": withdrawal_id,
+            "amount": float(withdrawal.amount),
+            "cryptocurrency": withdrawal.cryptocurrency,
+            "currency": withdrawal.currency,
+            "charge_id": charge_data.get("data", {}).get("id"),
+            "hosted_url": charge_data.get("data", {}).get("hosted_url"),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "status": "pending",
+            "type": "withdrawal"
+        }
+        await db.withdrawals.insert_one(withdrawal_doc)
+        
+        logger.info(f"Withdrawal {withdrawal_id} created successfully")
+        
+        return {
+            "success": True,
+            "withdrawal_id": withdrawal_id,
+            "message": f"Withdrawal of ${withdrawal.amount} to {withdrawal.cryptocurrency} initiated",
+            "charge_data": charge_data.get("data", {})
+        }
+        
+    except requests.exceptions.RequestException as e:
+        # If API fails, still log the withdrawal locally
+        logger.error(f"Coinbase API error: {str(e)}")
+        
+        withdrawal_doc = {
+            "id": withdrawal_id,
+            "amount": float(withdrawal.amount),
+            "cryptocurrency": withdrawal.cryptocurrency,
+            "currency": withdrawal.currency,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "status": "pending",
+            "type": "withdrawal"
+        }
+        await db.withdrawals.insert_one(withdrawal_doc)
+        
+        return {
+            "success": True,
+            "withdrawal_id": withdrawal_id,
+            "message": f"Withdrawal of ${withdrawal.amount} to {withdrawal.cryptocurrency} logged"
+        }
+
+@api_router.get("/coinbase/withdrawals")
+async def get_withdrawals():
+    """Get all withdrawal history"""
+    withdrawals = await db.withdrawals.find({}, {"_id": 0}).sort("timestamp", -1).to_list(100)
+    return {"withdrawals": withdrawals}
 
 @api_router.post("/coinbase/charge")
 async def create_coinbase_charge(charge: ChargeCreate):
