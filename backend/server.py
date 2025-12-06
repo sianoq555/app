@@ -98,37 +98,30 @@ async def create_hyperlooped_prayer(prayer_id: str, prayer_text: str, duration_s
         # Create a very short tone as the base prayer sound
         # Each loop should be 1000ms / 816 = ~1.225ms
         single_loop_duration_ms = 1000 / loop_rate
-        
-        # Create a tone that's already the right duration (no speedup needed)
-        # Use 1ms as base duration - close to our target
         base_duration_ms = max(1, int(single_loop_duration_ms))
+        
+        # Create base sound
         prayer_sound = Sine(440).to_audio_segment(duration=base_duration_ms)
         
         # Calculate total loops needed
         total_loops = loop_rate * duration_seconds
-        
-        # Create the full hyperlooped audio in chunks
-        chunk_size = loop_rate * 10  # 10 seconds worth
-        full_audio = AudioSegment.empty()
+        target_duration_ms = duration_seconds * 1000
         
         logger.info(f"Creating {total_loops} loops at {loop_rate} loops/second for {duration_seconds} seconds")
+        logger.info(f"Optimized processing - multiplying base sound")
         
-        loops_created = 0
-        while loops_created < total_loops:
-            loops_in_chunk = min(chunk_size, total_loops - loops_created)
-            chunk = AudioSegment.empty()
-            for _ in range(loops_in_chunk):
-                chunk += prayer_sound
-            full_audio += chunk
-            loops_created += loops_in_chunk
-            
-            if loops_created % (loop_rate * 30) == 0:
-                logger.info(f"Progress: {loops_created}/{total_loops} loops")
+        # OPTIMIZED: Instead of looping, multiply the base sound efficiently
+        # Create 1 second of audio (816 loops)
+        one_second = prayer_sound * loop_rate
         
-        # Ensure exact duration
-        target_duration_ms = duration_seconds * 1000
+        # Now multiply by duration in seconds
+        full_audio = one_second * duration_seconds
+        
+        # Trim to exact duration
         if len(full_audio) > target_duration_ms:
             full_audio = full_audio[:target_duration_ms]
+        
+        logger.info(f"Audio creation complete: {len(full_audio)}ms")
         
         # Save as .phn (PHoNoN) format (still MP3 encoding)
         output_path = PROCESSED_DIR / f"{prayer_id}.phn"
