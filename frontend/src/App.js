@@ -175,7 +175,7 @@ function App() {
       setWithdrawAmount('');
       setSelectedCrypto('');
       setCryptoAddress('');
-      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated!\nAddress: ${cryptoAddress}\nTransaction will be confirmed with 47+ peer confirmations on mainnet.`);
+      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated!\nAddress: ${cryptoAddress}\nTransaction will be confirmed with ${response.data.confirmations_required} peer confirmations on mainnet.`);
       setShowWithdrawModal(false);
     } catch (error) {
       console.error('Withdrawal error:', error);
