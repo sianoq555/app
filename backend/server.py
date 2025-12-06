@@ -364,29 +364,23 @@ async def process_recorded_mantra(mantra_id: str, original_audio_path: str, dura
         
         # Calculate total loops
         total_loops = loop_rate * duration_seconds
-        
-        # Create hyperlooped audio in chunks
-        chunk_size = loop_rate * 10
-        full_audio = AudioSegment.empty()
+        target_duration_ms = duration_seconds * 1000
         
         logger.info(f"Creating {total_loops} loops at {loop_rate} loops/second for {duration_seconds} seconds")
+        logger.info(f"Optimized processing - multiplying recorded audio")
         
-        loops_created = 0
-        while loops_created < total_loops:
-            loops_in_chunk = min(chunk_size, total_loops - loops_created)
-            chunk = AudioSegment.empty()
-            for _ in range(loops_in_chunk):
-                chunk += original_audio
-            full_audio += chunk
-            loops_created += loops_in_chunk
-            
-            if loops_created % (loop_rate * 30) == 0:
-                logger.info(f"Progress: {loops_created}/{total_loops} loops")
+        # OPTIMIZED: Multiply audio efficiently instead of looping
+        # Create 1 second of audio (816 loops of the recording)
+        one_second = original_audio * loop_rate
         
-        # Ensure exact duration
-        target_duration_ms = duration_seconds * 1000
+        # Now multiply by duration in seconds
+        full_audio = one_second * duration_seconds
+        
+        # Trim to exact duration
         if len(full_audio) > target_duration_ms:
             full_audio = full_audio[:target_duration_ms]
+        
+        logger.info(f"Audio creation complete: {len(full_audio)}ms")
         
         # Save as .phn (PHoNoN) format (still MP3 encoding)
         output_path = PROCESSED_DIR / f"{mantra_id}.phn"
