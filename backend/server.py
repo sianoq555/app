@@ -279,7 +279,17 @@ async def get_prayer_audio(prayer_id: str):
     if not audio_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
     
-    return FileResponse(audio_path, media_type="audio/mpeg", filename=f"{prayer['name']}.phn")
+    logger.info(f"Serving audio file: {audio_path}")
+    
+    return FileResponse(
+        audio_path, 
+        media_type="audio/mpeg",
+        filename=f"{prayer['name']}.phn",
+        headers={
+            "Accept-Ranges": "bytes",
+            "Content-Disposition": f"inline; filename=\"{prayer['name']}.phn\""
+        }
+    )
 
 @api_router.post("/mantras/upload")
 async def upload_mantra(
