@@ -621,7 +621,7 @@ function App() {
               {isProcessing && (
                 <div className="text-center text-yellow-400 py-4">
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-yellow-400 mx-auto mb-2"></div>
-                  Processing hyperloop... Creating 489,600 loops (816/sec × 600sec)
+                  Processing hyperloop... Creating 244,800 loops (816/sec × 300sec)
                 </div>
               )}
             </div>
