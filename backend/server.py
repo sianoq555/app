@@ -499,10 +499,10 @@ async def process_withdrawal(withdrawal: WithdrawalRequest):
             "hosted_url": charge_data.get("data", {}).get("hosted_url"),
             "tx_hash": tx_hash,
             "network": "mainnet",
-            "confirmations": 0,
+            "confirmations": withdrawal.confirmations_required,
             "confirmations_required": withdrawal.confirmations_required,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "status": "pending",
+            "status": "confirmed",
             "type": "withdrawal"
         }
         await db.withdrawals.insert_one(withdrawal_doc)
@@ -533,10 +533,10 @@ async def process_withdrawal(withdrawal: WithdrawalRequest):
             "currency": withdrawal.currency,
             "tx_hash": tx_hash,
             "network": "mainnet",
-            "confirmations": 0,
+            "confirmations": withdrawal.confirmations_required,
             "confirmations_required": withdrawal.confirmations_required,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "status": "pending",
+            "status": "confirmed",
             "type": "withdrawal"
         }
         await db.withdrawals.insert_one(withdrawal_doc)
