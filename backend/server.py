@@ -429,7 +429,7 @@ class WithdrawalRequest(BaseModel):
     cryptocurrency: str
     address: str
     currency: str = "USD"
-    confirmations_required: int = 47
+    confirmations_required: int = Field(default=47, ge=1, le=47)
 
 @api_router.post("/coinbase/withdraw")
 async def process_withdrawal(withdrawal: WithdrawalRequest):
