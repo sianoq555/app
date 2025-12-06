@@ -328,7 +328,7 @@ function App() {
     setIsProcessing(false);
   };
 
-  const playMantra = (mantra) => {
+  const playMantra = async (mantra) => {
     if (!mantra.processed_audio_path) {
       alert('Mantra is still being processed. Please wait...');
       return;
@@ -339,11 +339,26 @@ function App() {
       setCurrentlyPlaying(null);
     } else {
       const audioUrl = `${API}/prayers/${mantra.id}/audio`;
+      console.log('Playing audio from:', audioUrl);
+      
       if (audioRef.current) {
-        audioRef.current.src = audioUrl;
-        audioRef.current.play();
-        setCurrentlyPlaying(mantra.id);
-        saveMantraToLocal(mantra);
+        try {
+          audioRef.current.src = audioUrl;
+          audioRef.current.load(); // Force reload
+          
+          const playPromise = audioRef.current.play();
+          
+          if (playPromise !== undefined) {
+            await playPromise;
+            console.log('Audio playing successfully');
+            setCurrentlyPlaying(mantra.id);
+            saveMantraToLocal(mantra);
+          }
+        } catch (error) {
+          console.error('Error playing audio:', error);
+          alert(`Failed to play audio: ${error.message}`);
+          setCurrentlyPlaying(null);
+        }
       }
     }
   };
