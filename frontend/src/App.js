@@ -465,7 +465,7 @@ function App() {
                     ⚠️ Double-check address - blockchain transactions are irreversible
                   </p>
                   <p className="text-xs text-yellow-400 mt-1">
-                    ✓ Mainnet transaction with 47+ peer confirmations
+                    ✓ Mainnet transaction with 1-47 peer confirmations
                   </p>
                 </div>
               )}
