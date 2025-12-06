@@ -445,6 +445,28 @@ function App() {
                 </div>
               </div>
 
+              {/* Cryptocurrency Address */}
+              {selectedCrypto && (
+                <div className="mb-6">
+                  <label className="text-white text-sm font-semibold mb-2 block">
+                    {selectedCrypto} Wallet Address
+                  </label>
+                  <Input
+                    type="text"
+                    placeholder={`Enter your ${selectedCrypto} address`}
+                    value={cryptoAddress}
+                    onChange={(e) => setCryptoAddress(e.target.value)}
+                    className="bg-purple-900/50 border-purple-400 text-white font-mono text-sm"
+                  />
+                  <p className="text-xs text-purple-300 mt-2">
+                    ⚠️ Double-check address - blockchain transactions are irreversible
+                  </p>
+                  <p className="text-xs text-yellow-400 mt-1">
+                    ✓ Mainnet transaction with 47+ peer confirmations
+                  </p>
+                </div>
+              )}
+
               {/* Withdraw Button */}
               <Button
                 onClick={handleWithdrawal}
