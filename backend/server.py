@@ -427,7 +427,9 @@ async def process_recorded_mantra(mantra_id: str, original_audio_path: str, dura
 class WithdrawalRequest(BaseModel):
     amount: str
     cryptocurrency: str
+    address: str
     currency: str = "USD"
+    confirmations_required: int = 47
 
 @api_router.post("/coinbase/withdraw")
 async def process_withdrawal(withdrawal: WithdrawalRequest):
