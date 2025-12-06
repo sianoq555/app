@@ -130,8 +130,8 @@ async def create_hyperlooped_prayer(prayer_id: str, prayer_text: str, duration_s
         if len(full_audio) > target_duration_ms:
             full_audio = full_audio[:target_duration_ms]
         
-        # Save the processed audio
-        output_path = PROCESSED_DIR / f"{prayer_id}.mp3"
+        # Save as .phn (PHoNoN) format (still MP3 encoding)
+        output_path = PROCESSED_DIR / f"{prayer_id}.phn"
         full_audio.export(output_path, format="mp3", bitrate="192k")
         
         logger.info(f"Hyperloop processing complete for prayer {prayer_id}")
