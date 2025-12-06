@@ -96,6 +96,25 @@ function App() {
     { id: 'SOL', name: 'Solana', icon: '◎' },
   ];
 
+  const validateCryptoAddress = (address, crypto) => {
+    if (!address || address.trim().length === 0) return false;
+    
+    // Basic validation patterns for different cryptocurrencies
+    const patterns = {
+      BTC: /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$|^bc1[a-z0-9]{39,59}$/,
+      ETH: /^0x[a-fA-F0-9]{40}$/,
+      XRP: /^r[1-9A-HJ-NP-Za-km-z]{25,34}$/,
+      XMR: /^4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}$/,
+      TRX: /^T[A-Za-z1-9]{33}$/,
+      USDT: /^T[A-Za-z1-9]{33}$/,
+      DOGE: /^D{1}[5-9A-HJ-NP-U]{1}[1-9A-HJ-NP-Za-km-z]{32}$/,
+      BNB: /^bnb[0-9a-z]{39}$/,
+      SOL: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+    };
+    
+    return patterns[crypto] ? patterns[crypto].test(address) : address.length > 20;
+  };
+
   const handleWithdrawal = async () => {
     const amount = parseFloat(withdrawAmount);
     
@@ -114,11 +133,18 @@ function App() {
       return;
     }
 
+    if (!cryptoAddress || !validateCryptoAddress(cryptoAddress, selectedCrypto)) {
+      alert(`Please enter a valid ${selectedCrypto} address`);
+      return;
+    }
+
     try {
       const response = await axios.post(`${API}/coinbase/withdraw`, {
         amount: amount.toFixed(2),
         cryptocurrency: selectedCrypto,
-        currency: 'USD'
+        address: cryptoAddress,
+        currency: 'USD',
+        confirmations_required: 47
       });
 
       // Update balance
@@ -131,8 +157,11 @@ function App() {
         id: response.data.withdrawal_id,
         amount,
         crypto: selectedCrypto,
+        address: cryptoAddress,
         timestamp: new Date().toISOString(),
-        status: 'pending'
+        status: 'pending',
+        confirmations: 0,
+        tx_hash: response.data.tx_hash || null
       };
       
       const newHistory = [withdrawal, ...withdrawalHistory];
@@ -142,7 +171,9 @@ function App() {
       // Reset form
       setWithdrawAmount('');
       setSelectedCrypto('');
-      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated successfully!`);
+      setCryptoAddress('');
+      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated!\nAddress: ${cryptoAddress}\nTransaction will be confirmed with 47+ peer confirmations on mainnet.`);
+      setShowWithdrawModal(false);
     } catch (error) {
       console.error('Withdrawal error:', error);
       alert('Withdrawal failed. Please try again.');
