@@ -28,6 +28,7 @@ function App() {
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [selectedCrypto, setSelectedCrypto] = useState('');
+  const [cryptoAddress, setCryptoAddress] = useState('');
   const [withdrawalHistory, setWithdrawalHistory] = useState([]);
   const [quantumCycles, setQuantumCycles] = useState(0);
   
