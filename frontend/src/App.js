@@ -774,19 +774,31 @@ function App() {
       </div>
 
       {/* Audio Player */}
-      <audio
-        ref={audioRef}
-        controls
-        onEnded={() => setCurrentlyPlaying(null)}
-        onPause={() => setCurrentlyPlaying(null)}
-        onError={(e) => {
-          console.error('Audio error:', e);
-          setCurrentlyPlaying(null);
-        }}
-        onLoadedData={() => console.log('Audio loaded successfully')}
-        className="fixed bottom-4 left-4 z-50"
-        data-testid="audio-player"
-      />
+      {currentlyPlaying && (
+        <div className="fixed bottom-4 left-4 z-50 bg-black/80 p-4 rounded-lg border-2 border-purple-400">
+          <p className="text-white text-sm mb-2">Now Playing</p>
+          <audio
+            ref={audioRef}
+            controls
+            autoPlay
+            onEnded={() => setCurrentlyPlaying(null)}
+            onPause={() => setCurrentlyPlaying(null)}
+            onPlay={() => console.log('Audio started playing')}
+            onError={(e) => {
+              console.error('Audio error:', e);
+              console.error('Audio error target:', e.target);
+              console.error('Audio error src:', e.target.src);
+              alert('Audio playback error. Check console for details.');
+              setCurrentlyPlaying(null);
+            }}
+            onLoadedData={() => console.log('Audio data loaded')}
+            onLoadStart={() => console.log('Audio load started')}
+            onCanPlay={() => console.log('Audio can play')}
+            className="w-full"
+            data-testid="audio-player"
+          />
+        </div>
+      )}
     </div>
   );
 }
