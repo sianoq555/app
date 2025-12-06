@@ -285,7 +285,7 @@ function App() {
     const formData = new FormData();
     formData.append('audio', audioBlob, 'recording.webm');
     formData.append('name', mantraName);
-    formData.append('duration_seconds', '600');
+    formData.append('duration_seconds', '300');
     formData.append('loop_rate', '816');
 
     try {
@@ -294,7 +294,7 @@ function App() {
       });
       setMantraName('');
       fetchMantras();
-      alert('Mantra uploaded! Processing hyperloop (816x/sec for 10 min)...');
+      alert('Mantra uploaded! Processing hyperloop (816x/sec for 5 min)...');
     } catch (error) {
       console.error('Error uploading mantra:', error);
       alert('Failed to upload mantra');
