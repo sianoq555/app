@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,13 +7,24 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional
 import uuid
 from datetime import datetime, timezone
+from pydub import AudioSegment
+from pydub.generators import Sine
+import asyncio
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+
+# Create directories for audio files
+AUDIO_DIR = ROOT_DIR / "audio_files"
+AUDIO_DIR.mkdir(exist_ok=True)
+PROCESSED_DIR = AUDIO_DIR / "processed"
+PROCESSED_DIR.mkdir(exist_ok=True)
+ORIGINAL_DIR = AUDIO_DIR / "original"
+ORIGINAL_DIR.mkdir(exist_ok=True)
 
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
@@ -25,46 +37,326 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Coinbase Commerce API Key
+COINBASE_API_KEY = os.environ.get('COINBASE_API_KEY', '')
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# ==================== Models ====================
+
+class Prayer(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    name: str
+    text: str
+    original_audio_path: Optional[str] = None
+    processed_audio_path: Optional[str] = None
+    duration_seconds: int = 300  # 5 minutes default
+    loop_rate: int = 816  # 816 times per second
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    is_processing: bool = False
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class PrayerCreate(BaseModel):
+    name: str
+    text: str
+    duration_seconds: Optional[int] = 300
+    loop_rate: Optional[int] = 816
 
-# Add your routes to the router instead of directly to app
+class PrayerUpdate(BaseModel):
+    name: Optional[str] = None
+    text: Optional[str] = None
+
+class ChargeCreate(BaseModel):
+    name: str
+    description: str
+    amount: str
+    currency: str = "USD"
+
+# ==================== Audio Processing ====================
+
+async def create_hyperlooped_prayer(prayer_id: str, prayer_text: str, duration_seconds: int = 300, loop_rate: int = 816):
+    """
+    Create a hyperlooped audio prayer
+    816 loops per second for 5 minutes (300 seconds)
+    Total loops = 816 * 300 = 244,800 loops
+    """
+    try:
+        logger.info(f"Starting hyperloop processing for prayer {prayer_id}")
+        
+        # Update prayer status to processing
+        await db.prayers.update_one(
+            {"id": prayer_id},
+            {"$set": {"is_processing": True}}
+        )
+        
+        # Create a simple tone as the base prayer sound
+        base_duration_ms = 100
+        prayer_sound = Sine(440).to_audio_segment(duration=base_duration_ms)
+        
+        # Calculate timing - each loop should be extremely short
+        single_loop_duration_ms = 1000 / loop_rate
+        
+        # Speed up the base sound to fit the loop rate
+        speed_factor = base_duration_ms / single_loop_duration_ms
+        if speed_factor > 1:
+            prayer_sound = prayer_sound.speedup(playback_speed=speed_factor)
+        
+        # Calculate total loops needed
+        total_loops = loop_rate * duration_seconds
+        
+        # Create the full hyperlooped audio in chunks
+        chunk_size = loop_rate * 10  # 10 seconds worth
+        full_audio = AudioSegment.empty()
+        
+        logger.info(f"Creating {total_loops} loops at {loop_rate} loops/second for {duration_seconds} seconds")
+        
+        loops_created = 0
+        while loops_created < total_loops:
+            loops_in_chunk = min(chunk_size, total_loops - loops_created)
+            chunk = AudioSegment.empty()
+            for _ in range(loops_in_chunk):
+                chunk += prayer_sound
+            full_audio += chunk
+            loops_created += loops_in_chunk
+            
+            if loops_created % (loop_rate * 30) == 0:
+                logger.info(f"Progress: {loops_created}/{total_loops} loops")
+        
+        # Ensure exact duration
+        target_duration_ms = duration_seconds * 1000
+        if len(full_audio) > target_duration_ms:
+            full_audio = full_audio[:target_duration_ms]
+        
+        # Save the processed audio
+        output_path = PROCESSED_DIR / f"{prayer_id}.mp3"
+        full_audio.export(output_path, format="mp3", bitrate="192k")
+        
+        logger.info(f"Hyperloop processing complete for prayer {prayer_id}")
+        
+        # Update prayer with processed audio path
+        await db.prayers.update_one(
+            {"id": prayer_id},
+            {
+                "$set": {
+                    "processed_audio_path": str(output_path),
+                    "is_processing": False
+                }
+            }
+        )
+        
+        return str(output_path)
+        
+    except Exception as e:
+        logger.error(f"Error processing prayer {prayer_id}: {str(e)}")
+        await db.prayers.update_one(
+            {"id": prayer_id},
+            {"$set": {"is_processing": False}}
+        )
+        raise
+
+# ==================== Background Tasks ====================
+
+async def eternal_prayer_player():
+    """
+    Continuously play prayers in the background (eternal autoplay)
+    """
+    while True:
+        try:
+            prayers = await db.prayers.find(
+                {"processed_audio_path": {"$ne": None}},
+                {"_id": 0}
+            ).to_list(1000)
+            
+            if prayers:
+                for prayer in prayers:
+                    logger.info(f"Background playing: {prayer['name']}")
+                    await asyncio.sleep(prayer.get('duration_seconds', 300))
+            else:
+                logger.info("No prayers to play, waiting...")
+                await asyncio.sleep(60)
+                
+        except Exception as e:
+            logger.error(f"Error in eternal prayer player: {str(e)}")
+            await asyncio.sleep(10)
+
+# ==================== Prayer Endpoints ====================
+
+@api_router.post("/prayers", response_model=Prayer)
+async def create_prayer(input: PrayerCreate, background_tasks: BackgroundTasks):
+    """Create a new prayer and process it with hyperloop"""
+    prayer_dict = input.model_dump()
+    prayer_obj = Prayer(**prayer_dict)
+    
+    # Save to database
+    doc = prayer_obj.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    await db.prayers.insert_one(doc)
+    
+    # Start hyperloop processing in background
+    background_tasks.add_task(
+        create_hyperlooped_prayer,
+        prayer_obj.id,
+        prayer_obj.text,
+        prayer_obj.duration_seconds,
+        prayer_obj.loop_rate
+    )
+    
+    return prayer_obj
+
+@api_router.get("/prayers", response_model=List[Prayer])
+async def get_prayers():
+    """Get all prayers"""
+    prayers = await db.prayers.find({}, {"_id": 0}).to_list(1000)
+    
+    for prayer in prayers:
+        if isinstance(prayer.get('created_at'), str):
+            prayer['created_at'] = datetime.fromisoformat(prayer['created_at'])
+    
+    return prayers
+
+@api_router.get("/prayers/{prayer_id}", response_model=Prayer)
+async def get_prayer(prayer_id: str):
+    """Get a specific prayer by ID"""
+    prayer = await db.prayers.find_one({"id": prayer_id}, {"_id": 0})
+    
+    if not prayer:
+        raise HTTPException(status_code=404, detail="Prayer not found")
+    
+    if isinstance(prayer.get('created_at'), str):
+        prayer['created_at'] = datetime.fromisoformat(prayer['created_at'])
+    
+    return prayer
+
+@api_router.put("/prayers/{prayer_id}", response_model=Prayer)
+async def update_prayer(prayer_id: str, update: PrayerUpdate):
+    """Update a prayer's name or text"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No update data provided")
+    
+    result = await db.prayers.update_one(
+        {"id": prayer_id},
+        {"$set": update_data}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Prayer not found")
+    
+    prayer = await db.prayers.find_one({"id": prayer_id}, {"_id": 0})
+    if isinstance(prayer.get('created_at'), str):
+        prayer['created_at'] = datetime.fromisoformat(prayer['created_at'])
+    
+    return prayer
+
+@api_router.delete("/prayers/{prayer_id}")
+async def delete_prayer(prayer_id: str):
+    """Delete a prayer"""
+    prayer = await db.prayers.find_one({"id": prayer_id}, {"_id": 0})
+    
+    if not prayer:
+        raise HTTPException(status_code=404, detail="Prayer not found")
+    
+    # Delete audio files if they exist
+    if prayer.get('processed_audio_path'):
+        try:
+            os.remove(prayer['processed_audio_path'])
+        except:
+            pass
+    
+    await db.prayers.delete_one({"id": prayer_id})
+    
+    return {"message": "Prayer deleted successfully"}
+
+@api_router.get("/prayers/{prayer_id}/audio")
+async def get_prayer_audio(prayer_id: str):
+    """Get the processed audio file for a prayer"""
+    prayer = await db.prayers.find_one({"id": prayer_id}, {"_id": 0})
+    
+    if not prayer:
+        raise HTTPException(status_code=404, detail="Prayer not found")
+    
+    if not prayer.get('processed_audio_path'):
+        raise HTTPException(status_code=404, detail="Prayer audio not yet processed")
+    
+    audio_path = Path(prayer['processed_audio_path'])
+    if not audio_path.exists():
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    
+    return FileResponse(audio_path, media_type="audio/mpeg", filename=f"{prayer['name']}.mp3")
+
+# ==================== Coinbase Commerce Endpoints ====================
+
+@api_router.post("/coinbase/charge")
+async def create_coinbase_charge(charge: ChargeCreate):
+    """Create a Coinbase Commerce charge for donations"""
+    import requests
+    
+    if not COINBASE_API_KEY:
+        raise HTTPException(status_code=500, detail="Coinbase API key not configured")
+    
+    url = "https://api.commerce.coinbase.com/charges"
+    headers = {
+        "X-CC-Api-Key": COINBASE_API_KEY,
+        "X-CC-Version": "2018-03-22",
+        "Content-Type": "application/json"
+    }
+    
+    payload = {
+        "name": charge.name,
+        "description": charge.description,
+        "pricing_type": "fixed_price",
+        "local_price": {
+            "amount": charge.amount,
+            "currency": charge.currency
+        }
+    }
+    
+    try:
+        response = requests.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+        return response.json()
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Coinbase API error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to create charge: {str(e)}")
+
+@api_router.get("/coinbase/charges")
+async def get_coinbase_charges():
+    """Get all Coinbase Commerce charges/donations"""
+    import requests
+    
+    if not COINBASE_API_KEY:
+        raise HTTPException(status_code=500, detail="Coinbase API key not configured")
+    
+    url = "https://api.commerce.coinbase.com/charges"
+    headers = {
+        "X-CC-Api-Key": COINBASE_API_KEY,
+        "X-CC-Version": "2018-03-22"
+    }
+    
+    try:
+        response = requests.get(url, headers=headers)
+        response.raise_for_status()
+        return response.json()
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Coinbase API error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to fetch charges: {str(e)}")
+
+# ==================== Basic Endpoints ====================
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Chantry Eon - Eternal Prayer Service"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/health")
+async def health_check():
+    return {"status": "healthy", "service": "Chantry Eon"}
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -77,12 +369,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+# ==================== Startup Events ====================
+
+@app.on_event("startup")
+async def startup_event():
+    """Start eternal prayer player on startup"""
+    logger.info("Starting Chantry Eon service...")
+    asyncio.create_task(eternal_prayer_player())
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
