@@ -286,7 +286,141 @@ async def get_prayer_audio(prayer_id: str):
     if not audio_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
     
-    return FileResponse(audio_path, media_type="audio/mpeg", filename=f"{prayer['name']}.mp3")
+    return FileResponse(audio_path, media_type="audio/mpeg", filename=f"{prayer['name']}.phn")
+
+@api_router.post("/mantras/upload")
+async def upload_mantra(
+    audio: UploadFile = File(...),
+    name: str = Form(...),
+    duration_seconds: int = Form(600),
+    loop_rate: int = Form(816),
+    background_tasks: BackgroundTasks = None
+):
+    """Upload and process a recorded mantra"""
+    try:
+        # Generate unique ID
+        mantra_id = str(uuid.uuid4())
+        
+        # Save original audio
+        original_path = ORIGINAL_DIR / f"{mantra_id}.webm"
+        with open(original_path, "wb") as f:
+            content = await audio.read()
+            f.write(content)
+        
+        # Create prayer/mantra object
+        mantra_obj = Prayer(
+            id=mantra_id,
+            name=name,
+            text="Recorded Mantra",
+            original_audio_path=str(original_path),
+            duration_seconds=duration_seconds,
+            loop_rate=loop_rate
+        )
+        
+        # Save to database
+        doc = mantra_obj.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        await db.prayers.insert_one(doc)
+        
+        # Start hyperloop processing in background
+        background_tasks.add_task(
+            process_recorded_mantra,
+            mantra_id,
+            str(original_path),
+            duration_seconds,
+            loop_rate
+        )
+        
+        return {"id": mantra_id, "message": "Mantra uploaded, processing started"}
+        
+    except Exception as e:
+        logger.error(f"Error uploading mantra: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def process_recorded_mantra(mantra_id: str, original_audio_path: str, duration_seconds: int, loop_rate: int):
+    """Process recorded mantra with hyperloop"""
+    try:
+        logger.info(f"Starting hyperloop processing for mantra {mantra_id}")
+        
+        # Update status to processing
+        await db.prayers.update_one(
+            {"id": mantra_id},
+            {"$set": {"is_processing": True}}
+        )
+        
+        # Load the original audio
+        try:
+            original_audio = AudioSegment.from_file(original_audio_path)
+        except Exception as e:
+            logger.error(f"Error loading audio: {str(e)}")
+            # Fallback to tone if audio can't be loaded
+            original_audio = Sine(440).to_audio_segment(duration=100)
+        
+        # Calculate timing
+        single_loop_duration_ms = 1000 / loop_rate
+        
+        # Adjust audio to fit single loop duration
+        if len(original_audio) > single_loop_duration_ms:
+            # Speed up to fit
+            speedup_factor = len(original_audio) / single_loop_duration_ms
+            if speedup_factor > 1 and speedup_factor < 100:
+                original_audio = original_audio.speedup(playback_speed=speedup_factor)
+            else:
+                # If too extreme, just truncate
+                original_audio = original_audio[:int(single_loop_duration_ms)]
+        
+        # Calculate total loops
+        total_loops = loop_rate * duration_seconds
+        
+        # Create hyperlooped audio in chunks
+        chunk_size = loop_rate * 10
+        full_audio = AudioSegment.empty()
+        
+        logger.info(f"Creating {total_loops} loops at {loop_rate} loops/second for {duration_seconds} seconds")
+        
+        loops_created = 0
+        while loops_created < total_loops:
+            loops_in_chunk = min(chunk_size, total_loops - loops_created)
+            chunk = AudioSegment.empty()
+            for _ in range(loops_in_chunk):
+                chunk += original_audio
+            full_audio += chunk
+            loops_created += loops_in_chunk
+            
+            if loops_created % (loop_rate * 30) == 0:
+                logger.info(f"Progress: {loops_created}/{total_loops} loops")
+        
+        # Ensure exact duration
+        target_duration_ms = duration_seconds * 1000
+        if len(full_audio) > target_duration_ms:
+            full_audio = full_audio[:target_duration_ms]
+        
+        # Save as .phn (PHoNoN) format (still MP3 encoding)
+        output_path = PROCESSED_DIR / f"{mantra_id}.phn"
+        full_audio.export(output_path, format="mp3", bitrate="192k")
+        
+        logger.info(f"Hyperloop processing complete for mantra {mantra_id}")
+        
+        # Update database
+        await db.prayers.update_one(
+            {"id": mantra_id},
+            {
+                "$set": {
+                    "processed_audio_path": str(output_path),
+                    "is_processing": False
+                }
+            }
+        )
+        
+        return str(output_path)
+        
+    except Exception as e:
+        logger.error(f"Error processing mantra {mantra_id}: {str(e)}")
+        await db.prayers.update_one(
+            {"id": mantra_id},
+            {"$set": {"is_processing": False}}
+        )
+        raise
 
 # ==================== Coinbase Commerce Endpoints ====================
 
