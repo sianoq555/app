@@ -45,7 +45,6 @@ function App() {
     return () => {
       if (recordingIntervalRef.current) clearInterval(recordingIntervalRef.current);
       if (revenueIntervalRef.current) clearInterval(revenueIntervalRef.current);
-      if (payoutIntervalRef.current) clearInterval(payoutIntervalRef.current);
     };
   }, []);
 
