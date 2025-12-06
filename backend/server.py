@@ -424,6 +424,33 @@ async def process_recorded_mantra(mantra_id: str, original_audio_path: str, dura
 
 # ==================== Coinbase Commerce Endpoints ====================
 
+class PayoutRequest(BaseModel):
+    amount: str
+    currency: str = "USD"
+
+@api_router.post("/coinbase/payout")
+async def process_quantum_payout(payout: PayoutRequest):
+    """Log quantum payout - Coinbase Commerce doesn't support automatic payouts"""
+    # Note: Coinbase Commerce is for accepting payments, not sending them
+    # This logs the quantum payout amount for tracking purposes
+    logger.info(f"Quantum Payout: ${payout.amount} {payout.currency}")
+    
+    # Store payout in database for tracking
+    payout_doc = {
+        "id": str(uuid.uuid4()),
+        "amount": float(payout.amount),
+        "currency": payout.currency,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "type": "quantum_payout"
+    }
+    await db.payouts.insert_one(payout_doc)
+    
+    return {
+        "success": True,
+        "message": f"Quantum payout of ${payout.amount} logged",
+        "payout_id": payout_doc["id"]
+    }
+
 @api_router.post("/coinbase/charge")
 async def create_coinbase_charge(charge: ChargeCreate):
     """Create a Coinbase Commerce charge for donations"""
