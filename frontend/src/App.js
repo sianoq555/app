@@ -480,10 +480,10 @@ function App() {
               {withdrawalHistory.length > 0 && (
                 <div className="mt-6">
                   <h3 className="text-white font-bold mb-3">Recent Withdrawals</h3>
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
                     {withdrawalHistory.slice(0, 5).map((withdrawal) => (
                       <div key={withdrawal.id} className="bg-black/40 rounded p-3 border border-purple-400">
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center mb-2">
                           <div>
                             <span className="text-yellow-400 font-bold">${withdrawal.amount.toFixed(2)}</span>
                             <span className="text-purple-300 ml-2">→ {withdrawal.crypto}</span>
@@ -492,6 +492,30 @@ function App() {
                             {new Date(withdrawal.timestamp).toLocaleDateString()}
                           </span>
                         </div>
+                        {withdrawal.address && (
+                          <div className="text-xs text-purple-300 font-mono mb-1">
+                            To: {withdrawal.address.substring(0, 12)}...{withdrawal.address.substring(withdrawal.address.length - 8)}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className={`px-2 py-1 rounded ${
+                            withdrawal.status === 'confirmed' 
+                              ? 'bg-green-600 text-white' 
+                              : 'bg-yellow-600 text-white'
+                          }`}>
+                            {withdrawal.status === 'confirmed' ? '✓ Confirmed' : '⏳ Pending'}
+                          </span>
+                          {withdrawal.confirmations !== undefined && (
+                            <span className="text-purple-300">
+                              {withdrawal.confirmations}/47 confirmations
+                            </span>
+                          )}
+                        </div>
+                        {withdrawal.tx_hash && (
+                          <div className="text-xs text-blue-400 mt-1">
+                            TX: {withdrawal.tx_hash.substring(0, 16)}...
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
