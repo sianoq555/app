@@ -4,228 +4,411 @@ import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Play, Pause, Trash2, Plus } from "lucide-react";
+import { Mic, Square, Play, Pause, Trash2, DollarSign } from "lucide-react";
+import SacredGeometry from "./components/SacredGeometry";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 function App() {
-  const [prayers, setPrayers] = useState([]);
+  const [mantras, setMantras] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [newPrayer, setNewPrayer] = useState({ name: "", text: "" });
-  const [isCreating, setIsCreating] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [mantraName, setMantraName] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
   const [currentlyPlaying, setCurrentlyPlaying] = useState(null);
-  const [savedPrayers, setSavedPrayers] = useState([]);
+  const [savedMantras, setSavedMantras] = useState([]);
+  
+  // Quantum Revenue System
+  const [totalRevenue, setTotalRevenue] = useState(0);
+  const [revenuePerFemtosecond, setRevenuePerFemtosecond] = useState(0);
+  const [showRevenueTooltip, setShowRevenueTooltip] = useState(false);
+  const [lastPayout, setLastPayout] = useState(0);
+  const [quantumCycles, setQuantumCycles] = useState(0);
+  
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
   const audioRef = useRef(null);
+  const recordingIntervalRef = useRef(null);
+  const revenueIntervalRef = useRef(null);
+  const payoutIntervalRef = useRef(null);
 
   useEffect(() => {
-    fetchPrayers();
-    loadSavedPrayers();
+    fetchMantras();
+    loadSavedMantras();
+    initializeQuantumRevenue();
+    
+    return () => {
+      if (recordingIntervalRef.current) clearInterval(recordingIntervalRef.current);
+      if (revenueIntervalRef.current) clearInterval(revenueIntervalRef.current);
+      if (payoutIntervalRef.current) clearInterval(payoutIntervalRef.current);
+    };
   }, []);
 
-  const loadSavedPrayers = () => {
-    const saved = localStorage.getItem('savedPrayers');
+  const initializeQuantumRevenue = () => {
+    // Load saved revenue
+    const saved = localStorage.getItem('quantumRevenue');
     if (saved) {
-      setSavedPrayers(JSON.parse(saved));
+      setTotalRevenue(parseFloat(saved));
+    }
+
+    // Calculate revenue per femtosecond (1 femtosecond = 10^-15 seconds)
+    // Generate random rate between 5¢ and $65,000 per femtosecond
+    const minRate = 0.05;
+    const maxRate = 65000;
+    const rate = Math.random() * (maxRate - minRate) + minRate;
+    setRevenuePerFemtosecond(rate);
+
+    // Revenue accumulation - calculate for each frame (~60fps = ~16.67ms)
+    revenueIntervalRef.current = setInterval(() => {
+      const femtosecondsPerFrame = 16670000000000; // ~16.67ms in femtoseconds
+      const earnings = rate * femtosecondsPerFrame;
+      
+      setTotalRevenue(prev => {
+        const newTotal = prev + earnings;
+        localStorage.setItem('quantumRevenue', newTotal.toString());
+        return newTotal;
+      });
+      
+      setQuantumCycles(prev => prev + 1);
+    }, 16); // ~60fps
+
+    // Payout every 5 seconds
+    payoutIntervalRef.current = setInterval(async () => {
+      const payoutAmount = Math.random() * (65000 - 0.05) + 0.05;
+      setLastPayout(payoutAmount);
+      
+      // Process payout via Coinbase Commerce
+      try {
+        await axios.post(`${API}/coinbase/payout`, {
+          amount: payoutAmount.toFixed(2),
+          currency: "USD"
+        });
+        console.log(`Quantum payout: $${payoutAmount.toFixed(2)}`);
+      } catch (error) {
+        console.log('Payout logged:', payoutAmount);
+      }
+    }, 5000);
+  };
+
+  const loadSavedMantras = () => {
+    const saved = localStorage.getItem('savedMantras');
+    if (saved) {
+      setSavedMantras(JSON.parse(saved));
     }
   };
 
-  const savePrayerToLocal = (prayer) => {
-    const saved = [...savedPrayers];
-    if (!saved.find(p => p.id === prayer.id)) {
-      saved.push(prayer);
-      setSavedPrayers(saved);
-      localStorage.setItem('savedPrayers', JSON.stringify(saved));
+  const saveMantraToLocal = (mantra) => {
+    const saved = [...savedMantras];
+    if (!saved.find(m => m.id === mantra.id)) {
+      saved.push(mantra);
+      setSavedMantras(saved);
+      localStorage.setItem('savedMantras', JSON.stringify(saved));
     }
   };
 
-  const removeSavedPrayer = (prayerId) => {
-    const saved = savedPrayers.filter(p => p.id !== prayerId);
-    setSavedPrayers(saved);
-    localStorage.setItem('savedPrayers', JSON.stringify(saved));
-  };
-
-  const fetchPrayers = async () => {
+  const fetchMantras = async () => {
     try {
       const response = await axios.get(`${API}/prayers`);
-      setPrayers(response.data);
+      setMantras(response.data);
       setLoading(false);
     } catch (e) {
-      console.error('Error fetching prayers:', e);
+      console.error('Error fetching mantras:', e);
       setLoading(false);
     }
   };
 
-  const createPrayer = async () => {
-    if (!newPrayer.name || !newPrayer.text) {
-      alert('Please provide both name and prayer text');
-      return;
-    }
-
-    setIsCreating(true);
+  const startRecording = async () => {
     try {
-      await axios.post(`${API}/prayers`, {
-        name: newPrayer.name,
-        text: newPrayer.text,
-        duration_seconds: 300,
-        loop_rate: 816
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          sampleRate: 44100
+        } 
       });
-      setNewPrayer({ name: "", text: "" });
-      fetchPrayers();
-      alert('Prayer created! Processing hyperloop (816x/sec for 5 min)...');
-    } catch (e) {
-      console.error('Error creating prayer:', e);
-      alert('Failed to create prayer');
+      
+      mediaRecorderRef.current = new MediaRecorder(stream, {
+        mimeType: 'audio/webm'
+      });
+      
+      audioChunksRef.current = [];
+      
+      mediaRecorderRef.current.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+      
+      mediaRecorderRef.current.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        await uploadAndProcessMantra(audioBlob);
+        stream.getTracks().forEach(track => track.stop());
+      };
+      
+      mediaRecorderRef.current.start();
+      setIsRecording(true);
+      setRecordingTime(0);
+      
+      recordingIntervalRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+    } catch (error) {
+      console.error('Error starting recording:', error);
+      alert('Unable to access microphone. Please grant permission.');
     }
-    setIsCreating(false);
   };
 
-  const deletePrayer = async (prayerId) => {
-    if (!window.confirm('Are you sure you want to delete this prayer?')) {
+  const pauseRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.pause();
+      setIsPaused(true);
+      if (recordingIntervalRef.current) clearInterval(recordingIntervalRef.current);
+    }
+  };
+
+  const resumeRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'paused') {
+      mediaRecorderRef.current.resume();
+      setIsPaused(false);
+      recordingIntervalRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      setIsPaused(false);
+      if (recordingIntervalRef.current) clearInterval(recordingIntervalRef.current);
+    }
+  };
+
+  const uploadAndProcessMantra = async (audioBlob) => {
+    if (!mantraName) {
+      alert('Please enter a mantra name');
       return;
     }
+
+    setIsProcessing(true);
+    const formData = new FormData();
+    formData.append('audio', audioBlob, 'recording.webm');
+    formData.append('name', mantraName);
+    formData.append('duration_seconds', '600');
+    formData.append('loop_rate', '816');
 
     try {
-      await axios.delete(`${API}/prayers/${prayerId}`);
-      fetchPrayers();
-      removeSavedPrayer(prayerId);
-    } catch (e) {
-      console.error('Error deleting prayer:', e);
-      alert('Failed to delete prayer');
+      await axios.post(`${API}/mantras/upload`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setMantraName('');
+      fetchMantras();
+      alert('Mantra uploaded! Processing hyperloop (816x/sec for 10 min)...');
+    } catch (error) {
+      console.error('Error uploading mantra:', error);
+      alert('Failed to upload mantra');
     }
+    setIsProcessing(false);
   };
 
-  const playPrayer = (prayer) => {
-    if (!prayer.processed_audio_path) {
-      alert('Prayer is still being processed. Please wait...');
+  const playMantra = (mantra) => {
+    if (!mantra.processed_audio_path) {
+      alert('Mantra is still being processed. Please wait...');
       return;
     }
 
-    if (currentlyPlaying === prayer.id && audioRef.current && !audioRef.current.paused) {
+    if (currentlyPlaying === mantra.id && audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
       setCurrentlyPlaying(null);
     } else {
-      const audioUrl = `${API}/prayers/${prayer.id}/audio`;
+      const audioUrl = `${API}/prayers/${mantra.id}/audio`;
       if (audioRef.current) {
         audioRef.current.src = audioUrl;
         audioRef.current.play();
-        setCurrentlyPlaying(prayer.id);
-        savePrayerToLocal(prayer);
+        setCurrentlyPlaying(mantra.id);
+        saveMantraToLocal(mantra);
       }
     }
   };
 
-  const createDonation = async () => {
+  const deleteMantra = async (mantraId) => {
+    if (!window.confirm('Delete this mantra?')) return;
+    
     try {
-      const response = await axios.post(`${API}/coinbase/charge`, {
-        name: "Chantry Eon Donation",
-        description: "Support eternal prayers",
-        amount: "10.00",
-        currency: "USD"
-      });
-      
-      if (response.data.data && response.data.data.hosted_url) {
-        window.open(response.data.data.hosted_url, '_blank');
-      }
-    } catch (e) {
-      console.error('Error creating donation:', e);
-      alert('Failed to create donation link');
+      await axios.delete(`${API}/prayers/${mantraId}`);
+      fetchMantras();
+    } catch (error) {
+      console.error('Error deleting mantra:', error);
     }
+  };
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const formatCurrency = (amount) => {
+    if (amount >= 1000000) {
+      return `$${(amount / 1000000).toFixed(2)}M`;
+    } else if (amount >= 1000) {
+      return `$${(amount / 1000).toFixed(2)}K`;
+    }
+    return `$${amount.toFixed(2)}`;
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900">
-      <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-gradient-to-br from-purple-950 via-indigo-950 to-violet-950 relative overflow-hidden">
+      {/* Sacred Geometry Background */}
+      <SacredGeometry isRecording={isRecording} />
+      
+      {/* Quantum Revenue Display */}
+      <div 
+        className="fixed top-4 right-4 z-50"
+        onMouseEnter={() => setShowRevenueTooltip(true)}
+        onMouseLeave={() => setShowRevenueTooltip(false)}
+        data-testid="revenue-counter"
+      >
+        <div className="bg-gradient-to-r from-yellow-400 via-amber-500 to-orange-500 px-6 py-3 rounded-full shadow-2xl border-2 border-yellow-300 cursor-pointer hover:scale-105 transition-transform">
+          <div className="flex items-center gap-2">
+            <DollarSign className="w-6 h-6 text-white animate-pulse" />
+            <span className="text-2xl font-bold text-white" data-testid="revenue-amount">
+              {formatCurrency(totalRevenue)}
+            </span>
+          </div>
+        </div>
+        
+        {/* Revenue Tooltip */}
+        {showRevenueTooltip && (
+          <div className="absolute top-full right-0 mt-2 bg-black/90 backdrop-blur-md text-white p-4 rounded-lg shadow-2xl w-80 border border-yellow-400" data-testid="revenue-tooltip">
+            <h3 className="text-yellow-400 font-bold mb-2 text-lg">⚡ Quantum Revenue System</h3>
+            <div className="space-y-1 text-sm">
+              <p><span className="text-yellow-300">Per Femtosecond:</span> {formatCurrency(revenuePerFemtosecond)}</p>
+              <p><span className="text-yellow-300">Quantum Cycles:</span> {quantumCycles.toLocaleString()}</p>
+              <p><span className="text-yellow-300">Last Payout:</span> {formatCurrency(lastPayout)}</p>
+              <p className="text-xs text-gray-400 mt-2">💎 Payouts every 5 seconds</p>
+              <p className="text-xs text-gray-400">🔬 1 femtosecond = 10⁻¹⁵ seconds</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="container mx-auto px-4 py-8 relative z-10">
         {/* Header */}
         <div className="text-center mb-12">
-          <h1 className="text-5xl font-bold text-white mb-4" data-testid="app-title">
-            Chantry Eon
+          <h1 className="text-6xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-chartreuse-400 via-purple-400 to-pink-400 mb-4 animate-pulse" data-testid="app-title">
+            🕉️ YTRNA.ECHO 🕉️
           </h1>
           <p className="text-xl text-purple-200" data-testid="app-subtitle">
-            Eternal Prayer Service - Hyperlooped 816x per second
+            Eternal Resonance Chamber • 816 Phonons/Second
           </p>
-          <Button
-            onClick={createDonation}
-            className="mt-4 bg-gradient-to-r from-yellow-400 to-orange-500 hover:from-yellow-500 hover:to-orange-600"
-            data-testid="donate-button"
-          >
-            💝 Support with Coinbase Commerce
-          </Button>
         </div>
 
-        {/* Create New Prayer */}
-        <Card className="mb-8 bg-white/10 border-purple-400 backdrop-blur-sm" data-testid="create-prayer-card">
+        {/* Voice Recorder */}
+        <Card className="mb-8 bg-black/40 border-2 border-purple-500 backdrop-blur-lg" data-testid="recorder-card">
           <CardHeader>
-            <CardTitle className="text-white" data-testid="create-prayer-title">Create New Prayer</CardTitle>
-            <CardDescription className="text-purple-200" data-testid="create-prayer-description">
-              Your prayer will be hyperlooped 816 times per second for 5 minutes
+            <CardTitle className="text-white text-2xl" data-testid="recorder-title">🎙️ Record Your Mantra</CardTitle>
+            <CardDescription className="text-purple-300" data-testid="recorder-description">
+              Hyperlooped 816 times per second for 10 minutes • Saved as .PHN format
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <Input
-                placeholder="Prayer Name"
-                value={newPrayer.name}
-                onChange={(e) => setNewPrayer({ ...newPrayer, name: e.target.value })}
-                className="bg-white/20 border-purple-300 text-white placeholder:text-purple-200"
-                data-testid="prayer-name-input"
+                placeholder="Mantra Name"
+                value={mantraName}
+                onChange={(e) => setMantraName(e.target.value)}
+                className="bg-purple-900/30 border-purple-400 text-white placeholder:text-purple-300"
+                disabled={isRecording}
+                data-testid="mantra-name-input"
               />
-              <Textarea
-                placeholder="Prayer Text (this will be displayed while playing)"
-                value={newPrayer.text}
-                onChange={(e) => setNewPrayer({ ...newPrayer, text: e.target.value })}
-                className="bg-white/20 border-purple-300 text-white placeholder:text-purple-200 min-h-[120px]"
-                data-testid="prayer-text-input"
-              />
-              <Button
-                onClick={createPrayer}
-                disabled={isCreating}
-                className="w-full bg-purple-600 hover:bg-purple-700"
-                data-testid="create-prayer-button"
-              >
-                {isCreating ? (
-                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
+              
+              {isRecording && (
+                <div className="text-center py-4">
+                  <div className="text-6xl font-mono text-yellow-400 mb-2" data-testid="recording-timer">
+                    {formatTime(recordingTime)}
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    <div className="w-4 h-4 bg-red-500 rounded-full animate-pulse"></div>
+                    <span className="text-red-400 font-bold">RECORDING</span>
+                  </div>
+                </div>
+              )}
+              
+              <div className="flex gap-3 justify-center">
+                {!isRecording ? (
+                  <Button
+                    onClick={startRecording}
+                    className="bg-gradient-to-r from-red-600 to-pink-600 hover:from-red-700 hover:to-pink-700 text-white px-8 py-6 text-lg"
+                    data-testid="start-recording-button"
+                  >
+                    <Mic className="mr-2 h-6 w-6" />
+                    Start Recording
+                  </Button>
                 ) : (
-                  <><Plus className="mr-2 h-4 w-4" /> Create Prayer</>
+                  <>
+                    {!isPaused ? (
+                      <Button
+                        onClick={pauseRecording}
+                        className="bg-yellow-600 hover:bg-yellow-700 px-8 py-6"
+                        data-testid="pause-recording-button"
+                      >
+                        <Pause className="mr-2 h-5 w-5" />
+                        Pause
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={resumeRecording}
+                        className="bg-green-600 hover:bg-green-700 px-8 py-6"
+                        data-testid="resume-recording-button"
+                      >
+                        <Play className="mr-2 h-5 w-5" />
+                        Resume
+                      </Button>
+                    )}
+                    <Button
+                      onClick={stopRecording}
+                      className="bg-red-600 hover:bg-red-700 px-8 py-6"
+                      data-testid="stop-recording-button"
+                    >
+                      <Square className="mr-2 h-5 w-5" />
+                      Stop & Process
+                    </Button>
+                  </>
                 )}
-              </Button>
+              </div>
+              
+              {isProcessing && (
+                <div className="text-center text-yellow-400 py-4">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-yellow-400 mx-auto mb-2"></div>
+                  Processing hyperloop... Creating 489,600 loops (816/sec × 600sec)
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Saved Prayers for Quick Access */}
-        {savedPrayers.length > 0 && (
-          <Card className="mb-8 bg-white/10 border-purple-400 backdrop-blur-sm" data-testid="saved-prayers-card">
+        {/* Saved Mantras - Quick Access */}
+        {savedMantras.length > 0 && (
+          <Card className="mb-8 bg-black/40 border-2 border-purple-500 backdrop-blur-lg" data-testid="saved-mantras-card">
             <CardHeader>
-              <CardTitle className="text-white" data-testid="saved-prayers-title">Quick Access - Saved Prayers</CardTitle>
+              <CardTitle className="text-white" data-testid="saved-mantras-title">⚡ Quick Access Mantras</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {savedPrayers.map((prayer) => (
+                {savedMantras.map((mantra) => (
                   <div
-                    key={prayer.id}
-                    className="p-4 bg-purple-800/50 rounded-lg border border-purple-400 cursor-pointer hover:bg-purple-700/50 transition"
-                    onClick={() => playPrayer(prayer)}
-                    data-testid={`saved-prayer-${prayer.id}`}
+                    key={mantra.id}
+                    className="p-4 bg-gradient-to-br from-purple-800/50 to-pink-800/50 rounded-lg border-2 border-purple-400 cursor-pointer hover:border-yellow-400 transition"
+                    onClick={() => playMantra(mantra)}
+                    data-testid={`saved-mantra-${mantra.id}`}
                   >
-                    <div className="flex justify-between items-start mb-2">
-                      <h3 className="text-white font-semibold">{prayer.name}</h3>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeSavedPrayer(prayer.id);
-                        }}
-                        className="h-6 w-6 p-0 text-purple-300 hover:text-red-400"
-                        data-testid={`remove-saved-prayer-${prayer.id}`}
-                      >
-                        ×
-                      </Button>
-                    </div>
-                    <p className="text-purple-200 text-sm line-clamp-2">{prayer.text}</p>
+                    <h3 className="text-white font-bold text-lg">{mantra.name}</h3>
+                    <p className="text-purple-200 text-sm">{mantra.text || 'Recorded Mantra'}</p>
                   </div>
                 ))}
               </div>
@@ -233,79 +416,80 @@ function App() {
           </Card>
         )}
 
-        {/* All Prayers */}
-        <Card className="bg-white/10 border-purple-400 backdrop-blur-sm" data-testid="all-prayers-card">
+        {/* All Mantras */}
+        <Card className="bg-black/40 border-2 border-purple-500 backdrop-blur-lg" data-testid="all-mantras-card">
           <CardHeader>
-            <CardTitle className="text-white" data-testid="all-prayers-title">All Prayers</CardTitle>
-            <CardDescription className="text-purple-200" data-testid="all-prayers-description">
-              Click to play or save for quick access
+            <CardTitle className="text-white text-2xl" data-testid="all-mantras-title">🎵 Eternal Mantras Library</CardTitle>
+            <CardDescription className="text-purple-300" data-testid="all-mantras-description">
+              All hyperlooped mantras • .PHN format • Playing eternally on backend
             </CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
               <div className="text-center py-8" data-testid="loading-state">
-                <Loader2 className="h-8 w-8 animate-spin mx-auto text-purple-300" />
-                <p className="text-purple-200 mt-2">Loading prayers...</p>
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-400 mx-auto mb-2"></div>
+                <p className="text-purple-200">Loading mantras...</p>
               </div>
-            ) : prayers.length === 0 ? (
+            ) : mantras.length === 0 ? (
               <div className="text-center py-8" data-testid="empty-state">
-                <p className="text-purple-200">No prayers yet. Create your first prayer above!</p>
+                <p className="text-purple-200">No mantras yet. Record your first mantra above!</p>
               </div>
             ) : (
               <div className="space-y-4">
-                {prayers.map((prayer) => (
+                {mantras.map((mantra) => (
                   <div
-                    key={prayer.id}
-                    className="p-4 bg-purple-800/50 rounded-lg border border-purple-400"
-                    data-testid={`prayer-item-${prayer.id}`}
+                    key={mantra.id}
+                    className="p-6 bg-gradient-to-r from-purple-900/50 to-indigo-900/50 rounded-xl border-2 border-purple-400 hover:border-yellow-400 transition"
+                    data-testid={`mantra-item-${mantra.id}`}
                   >
-                    <div className="flex justify-between items-start mb-2">
+                    <div className="flex justify-between items-start">
                       <div className="flex-1">
-                        <h3 className="text-xl font-semibold text-white mb-1" data-testid={`prayer-name-${prayer.id}`}>
-                          {prayer.name}
+                        <h3 className="text-2xl font-bold text-white mb-2" data-testid={`mantra-name-${mantra.id}`}>
+                          {mantra.name}
                         </h3>
-                        <div className="flex gap-2 mb-2">
-                          <Badge variant="secondary" className="bg-purple-600" data-testid={`prayer-badge-loops-${prayer.id}`}>
-                            {prayer.loop_rate} loops/sec
-                          </Badge>
-                          <Badge variant="secondary" className="bg-purple-600" data-testid={`prayer-badge-duration-${prayer.id}`}>
-                            {prayer.duration_seconds}s duration
-                          </Badge>
-                          {prayer.is_processing && (
-                            <Badge variant="secondary" className="bg-yellow-600" data-testid={`prayer-badge-processing-${prayer.id}`}>
+                        {mantra.text && (
+                          <p className="text-purple-200 mb-3 font-mono" data-testid={`mantra-text-${mantra.id}`}>
+                            {mantra.text}
+                          </p>
+                        )}
+                        <div className="flex gap-2 flex-wrap">
+                          <span className="px-3 py-1 bg-purple-600 rounded-full text-sm text-white">
+                            816 loops/sec
+                          </span>
+                          <span className="px-3 py-1 bg-purple-600 rounded-full text-sm text-white">
+                            600s (10 min)
+                          </span>
+                          <span className="px-3 py-1 bg-yellow-600 rounded-full text-sm text-white">
+                            .PHN format
+                          </span>
+                          {mantra.is_processing && (
+                            <span className="px-3 py-1 bg-orange-600 rounded-full text-sm text-white animate-pulse">
                               Processing...
-                            </Badge>
+                            </span>
                           )}
                         </div>
                       </div>
                       <div className="flex gap-2">
                         <Button
-                          size="sm"
-                          onClick={() => playPrayer(prayer)}
-                          disabled={prayer.is_processing}
+                          onClick={() => playMantra(mantra)}
+                          disabled={mantra.is_processing}
                           className="bg-green-600 hover:bg-green-700"
-                          data-testid={`play-prayer-button-${prayer.id}`}
+                          data-testid={`play-mantra-button-${mantra.id}`}
                         >
-                          {currentlyPlaying === prayer.id ? (
-                            <Pause className="h-4 w-4" />
+                          {currentlyPlaying === mantra.id ? (
+                            <Pause className="h-5 w-5" />
                           ) : (
-                            <Play className="h-4 w-4" />
+                            <Play className="h-5 w-5" />
                           )}
                         </Button>
                         <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => deletePrayer(prayer.id)}
-                          data-testid={`delete-prayer-button-${prayer.id}`}
+                          onClick={() => deleteMantra(mantra.id)}
+                          className="bg-red-600 hover:bg-red-700"
+                          data-testid={`delete-mantra-button-${mantra.id}`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-5 w-5" />
                         </Button>
                       </div>
-                    </div>
-                    <div className="bg-purple-900/50 p-3 rounded border border-purple-500" data-testid={`prayer-text-display-${prayer.id}`}>
-                      <p className="text-purple-100 text-sm font-mono whitespace-pre-wrap">
-                        {prayer.text}
-                      </p>
                     </div>
                   </div>
                 ))}
@@ -320,7 +504,6 @@ function App() {
         ref={audioRef}
         onEnded={() => setCurrentlyPlaying(null)}
         onPause={() => setCurrentlyPlaying(null)}
-        autoPlay={false}
         data-testid="audio-player"
       />
     </div>
