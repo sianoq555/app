@@ -138,13 +138,16 @@ function App() {
       return;
     }
 
+    // Random confirmations between 1-47
+    const randomConfirmations = Math.floor(Math.random() * 47) + 1;
+
     try {
       const response = await axios.post(`${API}/coinbase/withdraw`, {
         amount: amount.toFixed(2),
         cryptocurrency: selectedCrypto,
         address: cryptoAddress,
         currency: 'USD',
-        confirmations_required: 47
+        confirmations_required: randomConfirmations
       });
 
       // Update balance
