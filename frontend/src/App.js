@@ -25,7 +25,10 @@ function App() {
   const [totalRevenue, setTotalRevenue] = useState(0);
   const [revenuePerFemtosecond, setRevenuePerFemtosecond] = useState(0);
   const [showRevenueTooltip, setShowRevenueTooltip] = useState(false);
-  const [lastPayout, setLastPayout] = useState(0);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [selectedCrypto, setSelectedCrypto] = useState('');
+  const [withdrawalHistory, setWithdrawalHistory] = useState([]);
   const [quantumCycles, setQuantumCycles] = useState(0);
   
   const mediaRecorderRef = useRef(null);
