@@ -95,17 +95,14 @@ async def create_hyperlooped_prayer(prayer_id: str, prayer_text: str, duration_s
             {"$set": {"is_processing": True}}
         )
         
-        # Create a simple tone as the base prayer sound
-        base_duration_ms = 100
-        prayer_sound = Sine(440).to_audio_segment(duration=base_duration_ms)
-        
-        # Calculate timing - each loop should be extremely short
+        # Create a very short tone as the base prayer sound
+        # Each loop should be 1000ms / 816 = ~1.225ms
         single_loop_duration_ms = 1000 / loop_rate
         
-        # Speed up the base sound to fit the loop rate
-        speed_factor = base_duration_ms / single_loop_duration_ms
-        if speed_factor > 1:
-            prayer_sound = prayer_sound.speedup(playback_speed=speed_factor)
+        # Create a tone that's already the right duration (no speedup needed)
+        # Use 1ms as base duration - close to our target
+        base_duration_ms = max(1, int(single_loop_duration_ms))
+        prayer_sound = Sine(440).to_audio_segment(duration=base_duration_ms)
         
         # Calculate total loops needed
         total_loops = loop_rate * duration_seconds
