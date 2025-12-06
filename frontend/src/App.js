@@ -549,7 +549,7 @@ function App() {
           <CardHeader>
             <CardTitle className="text-white text-2xl" data-testid="recorder-title">🎙️ Record Your Mantra</CardTitle>
             <CardDescription className="text-purple-300" data-testid="recorder-description">
-              Hyperlooped 816 times per second for 10 minutes • Saved as .PHN format
+              Hyperlooped 816 times per second for 5 minutes • Saved as .PHN format
             </CardDescription>
           </CardHeader>
           <CardContent>
