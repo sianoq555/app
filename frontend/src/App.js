@@ -55,6 +55,12 @@ function App() {
       setTotalRevenue(parseFloat(saved));
     }
 
+    // Load withdrawal history
+    const savedHistory = localStorage.getItem('withdrawalHistory');
+    if (savedHistory) {
+      setWithdrawalHistory(JSON.parse(savedHistory));
+    }
+
     // Calculate revenue per femtosecond (1 femtosecond = 10^-15 seconds)
     // Generate random rate between 5¢ and $65,000 per femtosecond
     const minRate = 0.05;
@@ -75,23 +81,71 @@ function App() {
       
       setQuantumCycles(prev => prev + 1);
     }, 16); // ~60fps
+  };
 
-    // Payout every 5 seconds
-    payoutIntervalRef.current = setInterval(async () => {
-      const payoutAmount = Math.random() * (65000 - 0.05) + 0.05;
-      setLastPayout(payoutAmount);
+  const cryptoOptions = [
+    { id: 'BTC', name: 'Bitcoin', icon: '₿' },
+    { id: 'ETH', name: 'Ethereum', icon: 'Ξ' },
+    { id: 'XRP', name: 'Ripple', icon: '✕' },
+    { id: 'XMR', name: 'Monero', icon: 'ɱ' },
+    { id: 'TRX', name: 'Tron', icon: '⊥' },
+    { id: 'USDT', name: 'USDT (TRC20)', icon: '₮' },
+    { id: 'DOGE', name: 'Dogecoin', icon: 'Ð' },
+    { id: 'BNB', name: 'Binance Coin', icon: 'Ƀ' },
+    { id: 'SOL', name: 'Solana', icon: '◎' },
+  ];
+
+  const handleWithdrawal = async () => {
+    const amount = parseFloat(withdrawAmount);
+    
+    if (!amount || amount <= 0) {
+      alert('Please enter a valid amount');
+      return;
+    }
+
+    if (amount > totalRevenue) {
+      alert('Insufficient balance');
+      return;
+    }
+
+    if (!selectedCrypto) {
+      alert('Please select a cryptocurrency');
+      return;
+    }
+
+    try {
+      const response = await axios.post(`${API}/coinbase/withdraw`, {
+        amount: amount.toFixed(2),
+        cryptocurrency: selectedCrypto,
+        currency: 'USD'
+      });
+
+      // Update balance
+      const newBalance = totalRevenue - amount;
+      setTotalRevenue(newBalance);
+      localStorage.setItem('quantumRevenue', newBalance.toString());
+
+      // Add to withdrawal history
+      const withdrawal = {
+        id: response.data.withdrawal_id,
+        amount,
+        crypto: selectedCrypto,
+        timestamp: new Date().toISOString(),
+        status: 'pending'
+      };
       
-      // Process payout via Coinbase Commerce
-      try {
-        await axios.post(`${API}/coinbase/payout`, {
-          amount: payoutAmount.toFixed(2),
-          currency: "USD"
-        });
-        console.log(`Quantum payout: $${payoutAmount.toFixed(2)}`);
-      } catch (error) {
-        console.log('Payout logged:', payoutAmount);
-      }
-    }, 5000);
+      const newHistory = [withdrawal, ...withdrawalHistory];
+      setWithdrawalHistory(newHistory);
+      localStorage.setItem('withdrawalHistory', JSON.stringify(newHistory));
+
+      // Reset form
+      setWithdrawAmount('');
+      setSelectedCrypto('');
+      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated successfully!`);
+    } catch (error) {
+      console.error('Withdrawal error:', error);
+      alert('Withdrawal failed. Please try again.');
+    }
   };
 
   const loadSavedMantras = () => {
