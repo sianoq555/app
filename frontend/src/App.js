@@ -36,7 +36,6 @@ function App() {
   const audioRef = useRef(null);
   const recordingIntervalRef = useRef(null);
   const revenueIntervalRef = useRef(null);
-  const payoutIntervalRef = useRef(null);
 
   useEffect(() => {
     fetchMantras();
