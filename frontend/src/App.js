@@ -773,11 +773,18 @@ function App() {
         </Card>
       </div>
 
-      {/* Hidden Audio Player */}
+      {/* Audio Player */}
       <audio
         ref={audioRef}
+        controls
         onEnded={() => setCurrentlyPlaying(null)}
         onPause={() => setCurrentlyPlaying(null)}
+        onError={(e) => {
+          console.error('Audio error:', e);
+          setCurrentlyPlaying(null);
+        }}
+        onLoadedData={() => console.log('Audio loaded successfully')}
+        className="fixed bottom-4 left-4 z-50"
         data-testid="audio-player"
       />
     </div>
