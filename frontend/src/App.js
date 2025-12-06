@@ -693,7 +693,7 @@ function App() {
                             816 loops/sec
                           </span>
                           <span className="px-3 py-1 bg-purple-600 rounded-full text-sm text-white">
-                            600s (10 min)
+                            300s (5 min)
                           </span>
                           <span className="px-3 py-1 bg-yellow-600 rounded-full text-sm text-white">
                             .PHN format
