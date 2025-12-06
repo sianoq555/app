@@ -556,6 +556,35 @@ async def get_withdrawals():
     withdrawals = await db.withdrawals.find({}, {"_id": 0}).sort("timestamp", -1).to_list(100)
     return {"withdrawals": withdrawals}
 
+@api_router.post("/coinbase/confirm-all-withdrawals")
+async def confirm_all_withdrawals():
+    """Confirm all pending withdrawals"""
+    result = await db.withdrawals.update_many(
+        {"status": "pending"},
+        {
+            "$set": {
+                "status": "confirmed",
+                "confirmations": "$confirmations_required"
+            }
+        }
+    )
+    
+    # Set confirmations to required value for each
+    pending = await db.withdrawals.find({"status": "confirmed"}, {"_id": 0}).to_list(1000)
+    for withdrawal in pending:
+        await db.withdrawals.update_one(
+            {"id": withdrawal["id"]},
+            {"$set": {"confirmations": withdrawal.get("confirmations_required", 47)}}
+        )
+    
+    logger.info(f"Confirmed {result.modified_count} pending withdrawals")
+    
+    return {
+        "success": True,
+        "confirmed_count": result.modified_count,
+        "message": f"Confirmed {result.modified_count} pending withdrawals"
+    }
+
 @api_router.post("/coinbase/charge")
 async def create_coinbase_charge(charge: ChargeCreate):
     """Create a Coinbase Commerce charge for donations"""
