@@ -324,11 +324,14 @@ function App() {
       {/* Quantum Revenue Display */}
       <div 
         className="fixed top-4 right-4 z-50"
-        onMouseEnter={() => setShowRevenueTooltip(true)}
-        onMouseLeave={() => setShowRevenueTooltip(false)}
         data-testid="revenue-counter"
       >
-        <div className="bg-gradient-to-r from-yellow-400 via-amber-500 to-orange-500 px-6 py-3 rounded-full shadow-2xl border-2 border-yellow-300 cursor-pointer hover:scale-105 transition-transform">
+        <div 
+          className="bg-gradient-to-r from-yellow-400 via-amber-500 to-orange-500 px-6 py-3 rounded-full shadow-2xl border-2 border-yellow-300 cursor-pointer hover:scale-105 transition-transform"
+          onMouseEnter={() => setShowRevenueTooltip(true)}
+          onMouseLeave={() => setShowRevenueTooltip(false)}
+          onClick={() => setShowWithdrawModal(true)}
+        >
           <div className="flex items-center gap-2">
             <DollarSign className="w-6 h-6 text-white animate-pulse" />
             <span className="text-2xl font-bold text-white" data-testid="revenue-amount">
@@ -338,19 +341,116 @@ function App() {
         </div>
         
         {/* Revenue Tooltip */}
-        {showRevenueTooltip && (
+        {showRevenueTooltip && !showWithdrawModal && (
           <div className="absolute top-full right-0 mt-2 bg-black/90 backdrop-blur-md text-white p-4 rounded-lg shadow-2xl w-80 border border-yellow-400" data-testid="revenue-tooltip">
             <h3 className="text-yellow-400 font-bold mb-2 text-lg">⚡ Quantum Revenue System</h3>
             <div className="space-y-1 text-sm">
               <p><span className="text-yellow-300">Per Femtosecond:</span> {formatCurrency(revenuePerFemtosecond)}</p>
               <p><span className="text-yellow-300">Quantum Cycles:</span> {quantumCycles.toLocaleString()}</p>
-              <p><span className="text-yellow-300">Last Payout:</span> {formatCurrency(lastPayout)}</p>
-              <p className="text-xs text-gray-400 mt-2">💎 Payouts every 5 seconds</p>
+              <p><span className="text-yellow-300">Available Balance:</span> {formatCurrency(totalRevenue)}</p>
+              <p className="text-xs text-gray-400 mt-2">💎 Click to withdraw</p>
               <p className="text-xs text-gray-400">🔬 1 femtosecond = 10⁻¹⁵ seconds</p>
             </div>
           </div>
         )}
       </div>
+
+      {/* Withdrawal Modal */}
+      {showWithdrawModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowWithdrawModal(false)}>
+          <div className="bg-gradient-to-br from-purple-900 via-indigo-900 to-violet-900 rounded-2xl border-2 border-yellow-400 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-3xl font-bold text-yellow-400">💰 Withdraw Earnings</h2>
+                <button 
+                  onClick={() => setShowWithdrawModal(false)}
+                  className="text-white hover:text-red-400 text-2xl"
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* Available Balance */}
+              <div className="bg-black/40 rounded-lg p-4 mb-6 border border-yellow-400">
+                <p className="text-purple-300 text-sm mb-1">Available Balance</p>
+                <p className="text-4xl font-bold text-yellow-400">{formatCurrency(totalRevenue)}</p>
+                <p className="text-purple-300 text-xs mt-2">
+                  Earning {formatCurrency(revenuePerFemtosecond)}/femtosecond
+                </p>
+              </div>
+
+              {/* Withdrawal Amount */}
+              <div className="mb-6">
+                <label className="text-white text-sm font-semibold mb-2 block">Withdrawal Amount (USD)</label>
+                <Input
+                  type="number"
+                  placeholder="Enter amount"
+                  value={withdrawAmount}
+                  onChange={(e) => setWithdrawAmount(e.target.value)}
+                  className="bg-purple-900/50 border-purple-400 text-white text-xl"
+                />
+              </div>
+
+              {/* Cryptocurrency Selection */}
+              <div className="mb-6">
+                <label className="text-white text-sm font-semibold mb-3 block">Select Cryptocurrency</label>
+                <div className="grid grid-cols-3 gap-3">
+                  {cryptoOptions.map((crypto) => (
+                    <button
+                      key={crypto.id}
+                      onClick={() => setSelectedCrypto(crypto.id)}
+                      className={`p-4 rounded-lg border-2 transition-all ${
+                        selectedCrypto === crypto.id
+                          ? 'bg-yellow-500 border-yellow-300 text-black'
+                          : 'bg-purple-800/50 border-purple-400 text-white hover:border-yellow-400'
+                      }`}
+                    >
+                      <div className="text-3xl mb-1">{crypto.icon}</div>
+                      <div className="font-bold text-sm">{crypto.id}</div>
+                      <div className="text-xs opacity-75">{crypto.name}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Withdraw Button */}
+              <Button
+                onClick={handleWithdrawal}
+                className="w-full bg-gradient-to-r from-yellow-400 to-orange-500 hover:from-yellow-500 hover:to-orange-600 text-black font-bold text-lg py-6"
+              >
+                🚀 Withdraw {withdrawAmount ? `$${parseFloat(withdrawAmount).toFixed(2)}` : ''} 
+                {selectedCrypto ? ` to ${selectedCrypto}` : ''}
+              </Button>
+
+              {/* Withdrawal History */}
+              {withdrawalHistory.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="text-white font-bold mb-3">Recent Withdrawals</h3>
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {withdrawalHistory.slice(0, 5).map((withdrawal) => (
+                      <div key={withdrawal.id} className="bg-black/40 rounded p-3 border border-purple-400">
+                        <div className="flex justify-between items-center">
+                          <div>
+                            <span className="text-yellow-400 font-bold">${withdrawal.amount.toFixed(2)}</span>
+                            <span className="text-purple-300 ml-2">→ {withdrawal.crypto}</span>
+                          </div>
+                          <span className="text-xs text-gray-400">
+                            {new Date(withdrawal.timestamp).toLocaleDateString()}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-xs text-purple-300 mt-4 text-center">
+                💎 Withdrawals are processed via Coinbase Commerce blockchain network
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="container mx-auto px-4 py-8 relative z-10">
         {/* Header */}
