@@ -657,7 +657,7 @@ function App() {
           <CardHeader>
             <CardTitle className="text-white text-2xl" data-testid="all-mantras-title">🎵 Eternal Mantras Library</CardTitle>
             <CardDescription className="text-purple-300" data-testid="all-mantras-description">
-              All hyperlooped mantras • .PHN format • Playing eternally on backend
+              All hyperlooped mantras • 5 min duration • .PHN format • Playing eternally on backend
             </CardDescription>
           </CardHeader>
           <CardContent>
