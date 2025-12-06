@@ -292,12 +292,35 @@ function App() {
     formData.append('loop_rate', '816');
 
     try {
-      await axios.post(`${API}/mantras/upload`, formData, {
+      const response = await axios.post(`${API}/mantras/upload`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
+      
+      const mantraId = response.data.id;
       setMantraName('');
-      fetchMantras();
-      alert('Mantra uploaded! Processing hyperloop (816x/sec for 5 min)...');
+      
+      // Immediately fetch to show the new mantra
+      await fetchMantras();
+      
+      alert('Mantra uploaded! Processing hyperloop (816x/sec for 5 min). It will appear in the list below.');
+      
+      // Poll for completion every 3 seconds
+      const pollInterval = setInterval(async () => {
+        try {
+          const checkResponse = await axios.get(`${API}/prayers/${mantraId}`);
+          if (!checkResponse.data.is_processing && checkResponse.data.processed_audio_path) {
+            clearInterval(pollInterval);
+            await fetchMantras();
+            console.log('Mantra processing complete!');
+          }
+        } catch (error) {
+          console.error('Error checking mantra status:', error);
+        }
+      }, 3000);
+      
+      // Stop polling after 2 minutes
+      setTimeout(() => clearInterval(pollInterval), 120000);
+      
     } catch (error) {
       console.error('Error uploading mantra:', error);
       alert('Failed to upload mantra');
