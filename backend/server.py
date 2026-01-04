@@ -295,8 +295,8 @@ async def get_prayer_audio(prayer_id: str):
 async def upload_mantra(
     audio: UploadFile = File(...),
     name: str = Form(...),
-    duration_seconds: int = Form(300),
-    loop_rate: int = Form(816),
+    duration_seconds: int = Form(720),
+    loop_rate: int = Form(285305436),
     background_tasks: BackgroundTasks = None
 ):
     """Upload and process a recorded mantra"""
