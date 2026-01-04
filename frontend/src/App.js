@@ -359,20 +359,38 @@ function App() {
       
       if (audioRef.current) {
         try {
+          // Set volume to maximum
+          audioRef.current.volume = 1.0;
+          audioRef.current.muted = false;
           audioRef.current.src = audioUrl;
-          audioRef.current.load(); // Force reload
+          audioRef.current.load();
           
+          // Wait for user interaction to unmute (browser requirement)
           const playPromise = audioRef.current.play();
           
           if (playPromise !== undefined) {
             await playPromise;
-            console.log('Audio playing successfully');
+            console.log('✓ Audio playing with sound at 100% volume');
             setCurrentlyPlaying(mantra.id);
             saveMantraToLocal(mantra);
           }
         } catch (error) {
           console.error('Error playing audio:', error);
-          alert(`Failed to play audio: ${error.message}`);
+          
+          // If autoplay fails, try with user interaction
+          if (error.name === 'NotAllowedError') {
+            alert('Click OK to enable audio playback');
+            try {
+              await audioRef.current.play();
+              console.log('✓ Audio playing after user interaction');
+              setCurrentlyPlaying(mantra.id);
+              saveMantraToLocal(mantra);
+            } catch (retryError) {
+              alert(`Failed to play audio: ${retryError.message}\n\nTry clicking the download button to play manually.`);
+            }
+          } else {
+            alert(`Failed to play audio: ${error.message}`);
+          }
           setCurrentlyPlaying(null);
         }
       }
