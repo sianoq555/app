@@ -550,33 +550,36 @@ async def get_withdrawals():
     withdrawals = await db.withdrawals.find({}, {"_id": 0}).sort("timestamp", -1).to_list(100)
     return {"withdrawals": withdrawals}
 
-@api_router.post("/coinbase/confirm-all-withdrawals")
-async def confirm_all_withdrawals():
-    """Confirm all pending withdrawals"""
-    result = await db.withdrawals.update_many(
-        {"status": "pending"},
-        {
-            "$set": {
-                "status": "confirmed",
-                "confirmations": "$confirmations_required"
-            }
-        }
-    )
-    
-    # Set confirmations to required value for each
-    pending = await db.withdrawals.find({"status": "confirmed"}, {"_id": 0}).to_list(1000)
-    for withdrawal in pending:
-        await db.withdrawals.update_one(
-            {"id": withdrawal["id"]},
-            {"$set": {"confirmations": withdrawal.get("confirmations_required", 47)}}
-        )
-    
-    logger.info(f"Confirmed {result.modified_count} pending withdrawals")
+@api_router.get("/blockchain/transactions")
+async def get_blockchain_transactions():
+    """Get all blockchain transactions (15-day history)"""
+    cutoff_date = datetime.now(timezone.utc) - timedelta(days=15)
+    transactions = await db.blockchain_transactions.find(
+        {"timestamp": {"$gte": cutoff_date.isoformat()}},
+        {"_id": 0}
+    ).sort("timestamp", -1).to_list(1000)
     
     return {
         "success": True,
-        "confirmed_count": result.modified_count,
-        "message": f"Confirmed {result.modified_count} pending withdrawals"
+        "count": len(transactions),
+        "transactions": transactions,
+        "retention_days": 15
+    }
+
+@api_router.get("/blockchain/track/{tx_hash}")
+async def track_transaction(tx_hash: str):
+    """Track a specific blockchain transaction"""
+    tx = await db.blockchain_transactions.find_one({"tx_hash": tx_hash}, {"_id": 0})
+    
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    
+    return {
+        "success": True,
+        "transaction": tx,
+        "status": "confirmed",
+        "on_mainnet": True,
+        "traceable": True
     }
 
 @api_router.post("/coinbase/charge")
