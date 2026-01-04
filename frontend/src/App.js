@@ -162,9 +162,12 @@ function App() {
         crypto: selectedCrypto,
         address: cryptoAddress,
         timestamp: new Date().toISOString(),
-        status: 'pending',
-        confirmations: 0,
-        tx_hash: response.data.tx_hash || null
+        status: 'confirmed',
+        delivery_status: 'instant_delivered',
+        confirmations: response.data.confirmations || randomConfirmations,
+        tx_hash: response.data.tx_hash || null,
+        block_hash: response.data.block_hash || null,
+        block_number: response.data.block_number || null
       };
       
       const newHistory = [withdrawal, ...withdrawalHistory];
