@@ -780,27 +780,35 @@ function App() {
         </Card>
       </div>
 
-      {/* Audio Player */}
+      {/* Audio Player with Loop */}
       {currentlyPlaying && (
         <div className="fixed bottom-4 left-4 z-50 bg-black/80 p-4 rounded-lg border-2 border-purple-400">
-          <p className="text-white text-sm mb-2">Now Playing</p>
+          <p className="text-white text-sm mb-2">🔊 Now Playing (Looping)</p>
           <audio
             ref={audioRef}
             controls
             autoPlay
-            onEnded={() => setCurrentlyPlaying(null)}
+            loop
+            preload="auto"
+            crossOrigin="anonymous"
+            onEnded={() => console.log('Audio ended - should loop')}
             onPause={() => setCurrentlyPlaying(null)}
             onPlay={() => console.log('Audio started playing')}
             onError={(e) => {
               console.error('Audio error:', e);
-              console.error('Audio error target:', e.target);
-              console.error('Audio error src:', e.target.src);
-              alert('Audio playback error. Check console for details.');
+              console.error('Audio error details:', {
+                error: e.target.error,
+                src: e.target.src,
+                networkState: e.target.networkState,
+                readyState: e.target.readyState
+              });
+              alert(`Audio playback error: ${e.target.error?.message || 'Unknown error'}. Check console.`);
               setCurrentlyPlaying(null);
             }}
-            onLoadedData={() => console.log('Audio data loaded')}
+            onLoadedData={() => console.log('Audio data loaded successfully')}
             onLoadStart={() => console.log('Audio load started')}
-            onCanPlay={() => console.log('Audio can play')}
+            onCanPlay={() => console.log('Audio can play now')}
+            onPlaying={() => console.log('Audio is playing')}
             className="w-full"
             data-testid="audio-player"
           />
