@@ -288,8 +288,8 @@ function App() {
     const formData = new FormData();
     formData.append('audio', audioBlob, 'recording.webm');
     formData.append('name', mantraName);
-    formData.append('duration_seconds', '300');
-    formData.append('loop_rate', '816');
+    formData.append('duration_seconds', '720');
+    formData.append('loop_rate', '285305436');
 
     try {
       const response = await axios.post(`${API}/mantras/upload`, formData, {
