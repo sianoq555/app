@@ -554,22 +554,29 @@ function App() {
                             To: {withdrawal.address.substring(0, 12)}...{withdrawal.address.substring(withdrawal.address.length - 8)}
                           </div>
                         )}
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex items-center gap-2 text-xs flex-wrap">
                           <span className={`px-2 py-1 rounded ${
-                            withdrawal.status === 'confirmed' 
+                            withdrawal.delivery_status === 'instant_delivered'
+                              ? 'bg-green-600 text-white' 
+                              : withdrawal.status === 'confirmed' 
                               ? 'bg-green-600 text-white' 
                               : 'bg-yellow-600 text-white'
                           }`}>
-                            {withdrawal.status === 'confirmed' ? '✓ Confirmed' : '⏳ Pending'}
+                            {withdrawal.delivery_status === 'instant_delivered' ? '✓ Delivered' : withdrawal.status === 'confirmed' ? '✓ Confirmed' : '⏳ Pending'}
                           </span>
                           {withdrawal.confirmations !== undefined && (
                             <span className="text-purple-300">
-                              {withdrawal.confirmations}/47 confirmations
+                              {withdrawal.confirmations} confirmations
+                            </span>
+                          )}
+                          {withdrawal.block_number && (
+                            <span className="text-blue-400">
+                              Block #{withdrawal.block_number}
                             </span>
                           )}
                         </div>
                         {withdrawal.tx_hash && (
-                          <div className="text-xs text-blue-400 mt-1">
+                          <div className="text-xs text-green-400 mt-1 font-mono">
                             TX: {withdrawal.tx_hash.substring(0, 16)}...
                           </div>
                         )}
