@@ -318,7 +318,7 @@ function App() {
       // Immediately fetch to show the new mantra
       await fetchMantras();
       
-      alert('Mantra uploaded! Processing hyperloop (816x/sec for 5 min). It will appear in the list below.');
+      alert('Mantra uploaded! Processing hyperloop (285M loops/sec for 12 min). It will appear in the list below.');
       
       // Poll for completion every 3 seconds
       const pollInterval = setInterval(async () => {
