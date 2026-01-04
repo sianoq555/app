@@ -65,8 +65,8 @@ class Prayer(BaseModel):
 class PrayerCreate(BaseModel):
     name: str
     text: str
-    duration_seconds: Optional[int] = 300
-    loop_rate: Optional[int] = 816
+    duration_seconds: Optional[int] = 720
+    loop_rate: Optional[int] = 285305436
 
 class PrayerUpdate(BaseModel):
     name: Optional[str] = None
