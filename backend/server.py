@@ -57,8 +57,8 @@ class Prayer(BaseModel):
     text: str
     original_audio_path: Optional[str] = None
     processed_audio_path: Optional[str] = None
-    duration_seconds: int = 300  # 5 minutes default
-    loop_rate: int = 816  # 816 times per second
+    duration_seconds: int = 720  # 12 minutes
+    loop_rate: int = 285305436  # 205,419,914,502 total loops / 720 seconds
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_processing: bool = False
 
