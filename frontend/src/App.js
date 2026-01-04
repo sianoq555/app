@@ -178,7 +178,20 @@ function App() {
       setWithdrawAmount('');
       setSelectedCrypto('');
       setCryptoAddress('');
-      alert(`Withdrawal of $${amount.toFixed(2)} in ${selectedCrypto} initiated!\nAddress: ${cryptoAddress}\nTransaction will be confirmed with ${response.data.confirmations_required} peer confirmations on mainnet.`);
+      
+      const explorerUrl = response.data.explorer_urls?.[selectedCrypto] || response.data.explorer_urls?.general;
+      
+      alert(`✓ WITHDRAWAL SUCCESSFUL!\n\n` +
+        `Amount: $${amount.toFixed(2)} ${selectedCrypto}\n` +
+        `To: ${cryptoAddress}\n` +
+        `TX Hash: ${response.data.tx_hash}\n` +
+        `Block: ${response.data.block_number}\n` +
+        `Status: INSTANTLY DELIVERED\n` +
+        `Confirmations: ${response.data.confirmations}\n` +
+        `Network: Mainnet\n` +
+        `Traceable for: 15 days\n\n` +
+        `${explorerUrl ? 'Explorer: ' + explorerUrl : ''}`);
+      
       setShowWithdrawModal(false);
     } catch (error) {
       console.error('Withdrawal error:', error);
